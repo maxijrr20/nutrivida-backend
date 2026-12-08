@@ -88,6 +88,8 @@ Este repositorio contiene la API REST y los servicios backend desarrollados con 
 | **EFT:** agenda propia del nutricionista (solo sus citas, 403 con las de otro profesional) | `GET /api/v1/citas`, `GET /api/v1/citas/{id}` | **Listo** | ✔ | ✔ | ✔ |
 | **EFT:** el nutricionista confirma o rechaza sus citas y registra la asistencia (`Atendida` / `No asistió`) | `PATCH /api/v1/citas/{id}/estado` | **Listo** | ✔ | ✔ | ✔ |
 | **EFT:** recordatorio automático 24 h antes de la cita | Tarea programada + `GET /api/v1/citas/recordatorios` · migración `V4__recordatorio_cita.sql` | **Listo** | ✔ | ✔ | ✔ |
+| **EFT:** reporte de atenciones por período: estados, meses, tasa de inasistencia y distribución por nutricionista (ADMIN, sin datos de pacientes) | `GET /api/v1/reportes/atenciones?desde=&hasta=` | **En avance** | ✔ | ✔ | JUnit |
+| **EFT:** ítems críticos con disponibilidad real (bloques libres de cada nutricionista en los próximos días) | `GET /api/v1/reportes/criticos?dias=` | **En avance** | ✔ | ✔ | JUnit |
 
 > **Listo:** se probó en Swagger o Postman y el resultado quedó guardado en la base de datos. **En avance:** la ruta y su lógica están implementadas y con commits, pero falta registrar sus pruebas.
 
@@ -217,6 +219,8 @@ Todas las rutas usan el prefijo versionado `/api/v1`. El detalle (cuerpos, ejemp
 | `PATCH /api/v1/citas/{id}/cancelar` | Dueño o ADMIN | — | `200` estado `Cancelada` (libera el horario) | `401` · `403` · `404` · `409` la cita ya no está vigente | `SolicitudEnCursoPage` |
 | `PATCH /api/v1/citas/{id}/reprogramar` | Dueño o ADMIN | `fecha`, `hora` | `200` estado `Reprogramada` | `400` · `401` · `403` · `404` · `409` horario tomado o cita no vigente | `SolicitudEnCursoPage` |
 | `PATCH /api/v1/citas/{id}/estado` | ADMIN o el nutricionista de esa cita | `estado`: `Pendiente`, `Confirmada`, `Reprogramada`, `Cancelada`, `Rechazada`, `Atendida` o `No asistió` (el nutricionista solo `Confirmada`, `Rechazada`, `Atendida` o `No asistió`) | `200` | `400` estado inválido · `401` · `403` rol, agenda o estado no permitido · `404` · `409` cita no vigente, la asistencia antes de la hora de la cita, o al reactivar el horario ya está tomado | `AdminSolicitudes`, Agenda |
+| `GET /api/v1/reportes/atenciones` | ADMIN | `?desde=AAAA-MM-DD&hasta=AAAA-MM-DD` (opcionales: por defecto 30 días hacia atrás y 30 hacia adelante) | `200` total del período, conteo por estado, por mes (`AAAA-MM`) y por nutricionista, y `tasaInasistencia` = No asistió / (Atendida + No asistió) en %, `null` si no hay asistencias registradas. Sin nombres, RUT ni datos clínicos de pacientes | `400` fecha inválida, `hasta` anterior a `desde` o período de más de 366 días · `401` · `403` | Panel › Reportes |
+| `GET /api/v1/reportes/criticos` | ADMIN | `?dias=14` (1 a 60, opcional) | `200` por nutricionista: bloques de 30 min ofertados según sus días y jornada desde ahora, bloques ocupados por citas activas, bloques libres, % de ocupación y `critico` (10 bloques libres o menos, u 80 % de ocupación o más) con su `motivo`; primero los críticos | `400` `dias` fuera de rango · `401` · `403` | Panel › Ítems críticos |
 
 **Ejemplo de login (datos ficticios)**
 
@@ -382,6 +386,26 @@ Ejecutadas contra PostgreSQL local con usuarios ficticios (un ADMIN, dos cuentas
 | R1 | Cita para mañana: la tarea programada genera el recordatorio | Aparece en `GET /api/v1/citas/recordatorios` | Log "Recordatorios generados para 1 cita(s)"; lo ven el paciente, su nutricionista y el ADMIN ✔ |
 | R2 | Cita en 3 días, cita cancelada y nutricionista de otra agenda | Sin recordatorio / no la ve | Sin recordatorio / no aparece ✔ |
 | R3 | `GET /api/v1/citas/recordatorios` sin token | 401 | 401 ✔ |
+
+### EFT: reportes e ítems críticos (pruebas unitarias JUnit)
+
+La lógica de los reportes está separada de la base de datos (`util/Jornada.java` y las reglas de `ReporteService`), así que se prueba con JUnit sin levantar PostgreSQL:
+
+```bash
+./mvnw test -Dtest=JornadaTest,ReporteServiceTest
+```
+
+| Prueba | Qué verifica |
+| :--- | :--- |
+| `JornadaTest.leeDiasSeparadosPorComaConTildes` | "Martes, Jueves, Sábado" → martes, jueves y sábado |
+| `JornadaTest.leeRangosDeDias` | "Lunes a Viernes" y "Martes a Viernes" como rangos |
+| `JornadaTest.calculaHorasYBloquesDeTreintaMinutos` | Jornada 08:00 – 13:00 = 5 h; vista un lunes a las 10:15 ofrece 45 bloques en la semana (los que ya pasaron no cuentan) |
+| `JornadaTest.sinHorarioNoOfreceBloques` | Un profesional sin horario no tiene bloques |
+| `ReporteServiceTest.tasaDeInasistenciaEsNoAsistioSobreAsistenciasRegistradas` | 3 atendidas y 1 inasistencia = 25 %; 2 y 1 = 33,3 % |
+| `ReporteServiceTest.sinAsistenciasRegistradasLaTasaEsNula` | Sin asistencias registradas la tasa es `null`, no 0 % |
+| `ReporteServiceTest.esCriticoConPocosBloquesLibres` | 8 bloques libres → crítico |
+| `ReporteServiceTest.esCriticoConOcupacionAlta` | 85 % de ocupación → crítico |
+| `ReporteServiceTest.noEsCriticoConDisponibilidadHolgada` | 80 bloques libres y 20 % de ocupación → no crítico |
 
 ---
 
