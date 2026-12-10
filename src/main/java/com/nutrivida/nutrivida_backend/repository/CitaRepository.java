@@ -16,6 +16,9 @@ public interface CitaRepository extends JpaRepository<Cita, Integer> {
 
     List<Cita> findByPacienteIdOrderByFechaAscHoraAsc(Integer pacienteId);
 
+    // Citas de un período (reportes)
+    List<Cita> findByFechaBetweenOrderByFechaAscHoraAsc(LocalDate desde, LocalDate hasta);
+
     // Agenda de un profesional
     List<Cita> findByNutricionistaIdOrderByFechaAscHoraAsc(Integer nutricionistaId);
 
