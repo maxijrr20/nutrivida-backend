@@ -88,8 +88,8 @@ Este repositorio contiene la API REST y los servicios backend desarrollados con 
 | **EFT:** agenda propia del nutricionista (solo sus citas, 403 con las de otro profesional) | `GET /api/v1/citas`, `GET /api/v1/citas/{id}` | **Listo** | ✔ | ✔ | ✔ |
 | **EFT:** el nutricionista confirma o rechaza sus citas y registra la asistencia (`Atendida` / `No asistió`) | `PATCH /api/v1/citas/{id}/estado` | **Listo** | ✔ | ✔ | ✔ |
 | **EFT:** recordatorio automático 24 h antes de la cita | Tarea programada + `GET /api/v1/citas/recordatorios` · migración `V4__recordatorio_cita.sql` | **Listo** | ✔ | ✔ | ✔ |
-| **EFT:** reporte de atenciones por período: estados, meses, tasa de inasistencia y distribución por nutricionista (ADMIN, sin datos de pacientes) | `GET /api/v1/reportes/atenciones?desde=&hasta=` | **En avance** | ✔ | ✔ | JUnit |
-| **EFT:** ítems críticos con disponibilidad real (bloques libres de cada nutricionista en los próximos días) | `GET /api/v1/reportes/criticos?dias=` | **En avance** | ✔ | ✔ | JUnit |
+| **EFT:** reporte de atenciones por período: estados, meses, tasa de inasistencia y distribución por nutricionista (ADMIN, sin datos de pacientes) | `GET /api/v1/reportes/atenciones?desde=&hasta=` | **Listo** | ✔ | ✔ | ✔ (JUnit) |
+| **EFT:** ítems críticos con disponibilidad real (bloques libres de cada nutricionista en los próximos días) | `GET /api/v1/reportes/criticos?dias=` | **Listo** | ✔ | ✔ | ✔ (JUnit) |
 | **EFT:** ficha clínica del paciente (solo el paciente y su nutricionista; 403 para otras cuentas) | `GET/PUT /api/v1/pacientes/{id}/ficha` · migración `V5__fichas_mediciones_y_planes.sql` | **Listo** | ✔ | ✔ | ✔ |
 | **EFT:** mediciones con IMC calculado por el servidor y variación respecto de la sesión anterior | `GET/POST /api/v1/pacientes/{id}/mediciones` | **Listo** | ✔ | ✔ | ✔ |
 | **EFT:** plan alimenticio (el más reciente queda vigente) | `GET/POST /api/v1/pacientes/{id}/planes` | **Listo** | ✔ | ✔ | ✔ |
@@ -430,6 +430,8 @@ La lógica de los reportes está separada de la base de datos (`util/Jornada.jav
 ```bash
 ./mvnw test -Dtest=JornadaTest,ReporteServiceTest
 ```
+
+Resultado (10/12/2026): `JornadaTest` 4 pruebas y `ReporteServiceTest` 5 pruebas, 0 fallas y 0 errores. Las dos rutas también se probaron con un ADMIN contra PostgreSQL local con datos ficticios: el reporte de noviembre y diciembre dio 8 atendidas, 3 inasistencias y una tasa de 27,3 %, y con 7 días un nutricionista quedó crítico con 9 bloques libres.
 
 | Prueba | Qué verifica |
 | :--- | :--- |
